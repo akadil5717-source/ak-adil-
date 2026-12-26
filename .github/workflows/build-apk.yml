@@ -44,7 +44,7 @@ jobs:
           echo "Building Android project in: $PROJECT_DIR"
           cd "$PROJECT_DIR"
           python3 - <<'PY'
-          import pathlib
+          import pathlib, re
           for p in pathlib.Path("app/src/main/java").rglob("MainActivity.kt"):
               s = p.read_text(encoding="utf-8")
               s = s.replace("val action = intent?.action ?: return", "val currentIntent = intent ?: return\n                    val action = currentIntent.action ?: return")
@@ -52,6 +52,11 @@ jobs:
               s = s.replace("val scoState = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)", "val scoState = currentIntent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)")
               s = s.replace("val curUrl = view?.url ?: return", "val web = view ?: return\n                    val curUrl = web.url ?: return")
               s = s.replace("view.evaluateJavascript(injectorScript, null)", "web.evaluateJavascript(injectorScript, null)")
+              p.write_text(s, encoding="utf-8")
+              print("Patched:", p)
+          for p in pathlib.Path("app/src/main/java").rglob("SecurityGuard.kt"):
+              s = p.read_text(encoding="utf-8")
+              s = re.sub(r'(?<!\()(-\d+)\.toByte\(\)', r'(\1).toByte()', s)
               p.write_text(s, encoding="utf-8")
               print("Patched:", p)
           PY
