@@ -43,7 +43,24 @@ jobs:
           fi
           echo "Building Android project in: $PROJECT_DIR"
           cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace
+          python3 - <<'PY'
+          import pathlib
+          for p in pathlib.Path("app/src/main/java").rglob("MainActivity.kt"):
+              s = p.read_text(encoding="utf-8")
+              s = s.replace("val action = intent?.action ?: return", "val currentIntent = intent ?: return\n                    val action = currentIntent.action ?: return")
+              s = s.replace('val plugged = intent.getIntExtra("state", -1)', 'val plugged = currentIntent.getIntExtra("state", -1)')
+              s = s.replace("val scoState = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)", "val scoState = currentIntent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)")
+              s = s.replace("val curUrl = view?.url ?: return", "val web = view ?: return\n                    val curUrl = web.url ?: return")
+              s = s.replace("view.evaluateJavascript(injectorScript, null)", "web.evaluateJavascript(injectorScript, null)")
+              p.write_text(s, encoding="utf-8")
+              print("Patched:", p)
+          PY
+          set -o pipefail
+          gradle assembleDebug 2>&1 | tee /tmp/build.log || {
+            echo "=== ERROR SUMMARY ==="
+            grep -nE "^(e: |FAILURE:|\* What went wrong:|> |Caused by:|ERROR:)" /tmp/build.log | tail -n 30
+            exit 1
+          }
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/app-debug.apk"
       - name: Upload APK artifact
